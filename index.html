@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RAmCi-BSS | Flood Fragility Digital Twin — Vasco da Gama Bridge</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#121b2e; --panel2:#16223a; --line:#23314f;
+    --txt:#dce6f5; --muted:#8fa3c4; --accent:#3da9fc; --accent2:#5be3c9;
+    --safe:#1fbf6b; --caution:#f4c430; --warn:#ff9f1c; --alert:#ff4d4d; --crit:#b30059;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:Segoe UI,Roboto,Arial,sans-serif;}
+  header{padding:18px 24px;background:linear-gradient(90deg,#0d1626,#16223a);border-bottom:1px solid var(--line);}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px;}
+  header h1 span{color:var(--accent);}
+  header p{margin:4px 0 0;color:var(--muted);font-size:13px;}
+  nav{display:flex;gap:6px;padding:10px 24px;background:#0d1626;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+  nav button{background:transparent;border:1px solid var(--line);color:var(--muted);padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px;}
+  nav button.active{background:var(--accent);color:#001022;border-color:var(--accent);font-weight:600;}
+  main{padding:22px 24px;max-width:1400px;margin:0 auto;}
+  .tab{display:none;}
+  .tab.active{display:block;animation:fade .25s ease;}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:18px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;}
+  .card h3{margin:0 0 12px;font-size:14px;color:var(--accent2);text-transform:uppercase;letter-spacing:.6px;}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;}
+  input[type=range]{width:100%;}
+  select,input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:7px 8px;border-radius:6px;font-size:13px;}
+  .rowval{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);}
+  .rowval b{color:var(--txt);}
+  button.run{margin-top:14px;width:100%;background:var(--accent);border:none;color:#001022;font-weight:700;padding:10px;border-radius:8px;cursor:pointer;}
+  button.run:hover{opacity:.9;}
+  .result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center;}
+  .stat .v{font-size:22px;font-weight:700;}
+  .stat .l{font-size:11px;color:var(--muted);margin-top:2px;text-transform:uppercase;}
+  .badge{display:inline-block;padding:6px 14px;border-radius:20px;font-weight:700;font-size:13px;}
+  .b-safe{background:rgba(31,191,107,.15);color:var(--safe);border:1px solid var(--safe);}
+  .b-caution{background:rgba(244,196,48,.15);color:var(--caution);border:1px solid var(--caution);}
+  .b-warn{background:rgba(255,159,28,.15);color:var(--warn);border:1px solid var(--warn);}
+  .b-alert{background:rgba(255,77,77,.15);color:var(--alert);border:1px solid var(--alert);}
+  .b-crit{background:rgba(179,0,89,.15);color:var(--crit);border:1px solid var(--crit);}
+  canvas{max-height:340px;}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}
+  th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;}
+  th{color:var(--muted);font-weight:600;}
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .note{font-size:12px;color:var(--muted);background:var(--panel2);border-left:3px solid var(--accent);padding:8px 10px;border-radius:6px;margin-top:10px;}
+  footer{padding:18px 24px;color:var(--muted);font-size:12px;text-align:center;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>RAmCi-BSS <span>| Digital Twin</span></h1>
+  <p>Risk Assessment via Monte-Carlo Integration — Bridge Scour Susceptibility &nbsp;•&nbsp; Vasco da Gama Bridge, Tagus River, Lisbon &nbsp;•&nbsp; Based on Kazantzi et al. (2025) unified flood-fragility framework</p>
+</header>
+
+<nav>
+  <button class="navbtn active" data-tab="twin">Digital Twin (Live IFA)</button>
+  <button class="navbtn" data-tab="fragility">Fragility Curves</button>
+  <button class="navbtn" data-tab="alarm">Alarm Monitoring</button>
+  <button class="navbtn" data-tab="data">Model Data</button>
+</nav>
+
+<main>
+
+<!-- ================= TAB 1: DIGITAL TWIN ================= -->
+<div class="tab active" id="tab-twin">
+  <div class="grid">
+    <div class="card">
+      <h3>Flood &amp; Foundation State</h3>
+
+      <label>Flow velocity, v<sub>m</sub> [m/s] — <b id="vmLbl">6.0</b></label>
+      <input type="range" id="vm" min="1" max="15" step="0.1" value="6">
+
+      <label>Flood height ratio, h<sub>f</sub>/h<sub>p</sub> — <b id="hfLbl">0.75</b></label>
+      <input type="range" id="hfr" min="0.3" max="1.0" step="0.01" value="0.75">
+
+      <label>Scour pattern</label>
+      <select id="scourSel"></select>
+
+      <label>Soil shear modulus, G<sub>s</sub> [MPa] — <b id="gsLbl">45.0</b></label>
+      <input type="range" id="gs" min="22.5" max="67.5" step="0.5" value="45">
+
+      <label>Soil Poisson ratio, ν<sub>s</sub> — <b id="vsLbl">0.35</b></label>
+      <input type="range" id="vs" min="0.20" max="0.45" step="0.01" value="0.35">
+
+      <label>Live load, N<sub>LL</sub> [kN] — <b id="nllLbl">850</b></label>
+      <input type="range" id="nll" min="425" max="1275" step="5" value="850">
+
+      <button class="run" id="runTwin">Run Incremental Flood Analysis (IFA)</button>
+      <div class="note">Computation = exact port of <code>perform_IFA()</code> / <code>compute_soil_impedances()</code> from the source MATLAB script. No randomization — same inputs always give the same outputs.</div>
+    </div>
+
+    <div>
+      <div class="result-grid">
+        <div class="stat"><div class="v" id="outTilt">–</div><div class="l">Tilting [%]</div></div>
+        <div class="stat"><div class="v" id="outFreq">–</div><div class="l">Frequency [Hz]</div></div>
+        <div class="stat"><div class="v" id="outDS">–</div><div class="l">Damage State</div></div>
+        <div class="stat"><div id="outAlarm">–</div><div class="l">Alarm Status</div></div>
+      </div>
+      <div class="card">
+        <h3>Tilting vs. Velocity — current scour &amp; flood-height setting</h3>
+        <canvas id="twinChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TAB 2: FRAGILITY ================= -->
+<div class="tab" id="tab-fragility">
+  <div class="grid">
+    <div class="card">
+      <h3>Fragility Run Settings</h3>
+      <label>Scour severity group</label>
+      <select id="fragSeverity"></select>
+
+      <label># Bridge LHS samples — <b id="nsampLbl">100</b></label>
+      <input type="range" id="nsamp" min="20" max="200" step="10" value="100">
+
+      <label>Capacity dispersion β<sub>DS</sub> (CoV) — <b id="dscovLbl">0.35</b></label>
+      <input type="range" id="dscov" min="0.10" max="0.60" step="0.01" value="0.35">
+
+      <button class="run" id="runFrag">Generate Fragility Curves</button>
+      <div class="note">Replicates Sections 4–8 of the script: LHS sampling of G<sub>s</sub>, ν<sub>s</sub>, N<sub>LL</sub> → 100×IFA evaluations per (h<sub>f</sub>, v<sub>m</sub>) grid point → lognormal capacity convolution → probit-scale least-squares fit of median &amp; β<sub>tot</sub> per damage state.</div>
+    </div>
+    <div class="card">
+      <h3>P[DS ≥ ds | v<sub>m</sub>] — by damage state &amp; flood height</h3>
+      <canvas id="fragChart"></canvas>
+      <table id="fragTable"><thead><tr><th>h<sub>f</sub>/h<sub>p</sub></th><th>DS</th><th>Median v<sub>m</sub> [m/s]</th><th>β<sub>tot</sub></th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TAB 3: ALARM ================= -->
+<div class="tab" id="tab-alarm">
+  <div class="card" style="margin-bottom:16px;">
+    <h3>Monitoring Simulation Settings</h3>
+    <div class="twocol">
+      <div>
+        <label># Monitoring time-steps — <b id="nmonLbl">100</b></label>
+        <input type="range" id="nmon" min="20" max="300" step="10" value="100">
+      </div>
+      <div>
+        <button class="run" id="runAlarm" style="margin-top:28px;">Run Monitoring Sequence</button>
+      </div>
+    </div>
+    <div class="note">Reproduces Section 12's logic exactly (same DS thresholds, same alarm bands) but classifies each time-step using the physics-based <code>perform_IFA</code> output directly instead of the RF/SVM/k-NN/GA ensemble surrogate — i.e. it queries the digital twin's ground-truth model rather than an approximation of it.</div>
+  </div>
+
+  <div class="twocol">
+    <div class="card">
+      <h3>Predicted Tilting Over Time</h3>
+      <canvas id="alarmTimeChart"></canvas>
+    </div>
+    <div class="card">
+      <h3>Alarm Level Distribution</h3>
+      <canvas id="alarmDistChart"></canvas>
+      <div id="alarmSummary" style="margin-top:10px;font-size:13px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= TAB 4: DATA ================= -->
+<div class="tab" id="tab-data">
+  <div class="card">
+    <h3>Bridge &amp; Foundation Parameters (Vasco da Gama Bridge — Scozzese et al., 2019)</h3>
+    <table id="bridgeTable"></table>
+  </div>
+  <div class="card" style="margin-top:16px;">
+    <h3>Scour Pattern Library (20 cases)</h3>
+    <table id="scourTable"><thead><tr><th>ID</th><th>Name</th><th>Upstream %</th><th>Downstream %</th><th>Underscour %</th><th>Severity</th></tr></thead><tbody></tbody></table>
+  </div>
+</div>
+
+</main>
+<footer>RAmCi-BSS Digital Twin — physics core ported verbatim from the source MATLAB fragility-analysis script. Built for engineering exploration; verify against the original codebase before use in design decisions.</footer>
+
+<script>
+/* ===================================================================
+   1. BRIDGE PARAMETERS  (exact transcription of Section 1)
+=================================================================== */
+const bridge = {
+  name:'Vasco da Gama Bridge', location:'Tagus River, Lisbon, Portugal',
+  total_length:17200, main_span:420,
+  hp:12.0, Bp:1.2, Lp:5.0, fc:40e6, Ec:33e9,
+  d:1.5, B:4.0, L:7.0, D:3.5,
+  Gs_mean:45e6, Gs_cov:0.30, vs_mean:0.35, vs_cov:0.20, rho_soil:1800,
+  NDL:8500e3, NLL_mean:850e3, NLL_cov:0.30,
+  k_shape:1.44, rho_water:1000,
+  DS0:0.0, DS1:0.1, DS2:0.2, DS3:0.4, DS4:0.6, DS_cov:0.35
+};
+
+/* ===================================================================
+   2. SCOUR PATTERNS (exact transcription of Section 2, 20 cases)
+=================================================================== */
+const scourPatterns = [];
+scourPatterns.push({ID:0,name:'No Scour',upstream:0,downstream:0,underscour:0,severity:'None'});
+scourPatterns.push({ID:1,name:'Max Global',upstream:0,downstream:0,underscour:0,severity:'Global'});
+[[20,20,0],[40,40,0],[100,0,10]].forEach((p,i)=>scourPatterns.push({ID:scourPatterns.length,name:'Low_'+(i+1),upstream:p[0],downstream:p[1],underscour:p[2],severity:'Low'}));
+[[60,60,0],[100,20,10],[100,40,10],[100,0,20],[100,20,20]].forEach((p,i)=>scourPatterns.push({ID:scourPatterns.length,name:'Moderate_'+(i+1),upstream:p[0],downstream:p[1],underscour:p[2],severity:'Moderate'}));
+[[80,80,0],[100,60,10],[100,40,20],[100,60,20],[100,0,30],[100,20,30],[100,40,30]].forEach((p,i)=>scourPatterns.push({ID:scourPatterns.length,name:'Extensive_'+(i+1),upstream:p[0],downstream:p[1],underscour:p[2],severity:'Extensive'}));
+[[100,80,10],[100,80,20],[100,60,30]].forEach((p,i)=>scourPatterns.push({ID:scourPatterns.length,name:'Severe_'+(i+1),upstream:p[0],downstream:p[1],underscour:p[2],severity:'Severe'}));
+
+const severityLevels = ['None','Global','Low','Moderate','Extensive','Severe'];
+
+/* ===================================================================
+   3. CORE PHYSICS — exact port of compute_soil_impedances() and perform_IFA()
+=================================================================== */
+function computeSoilImpedances(Gs, vs, B, L, d, pat){
+  const upstream_scour = pat.upstream/100;
+  const downstream_scour = pat.downstream/100;
+  const under_scour = pat.underscour/100;
+
+  const d_eff = d * (1 - Math.max(upstream_scour, downstream_scour));
+  const L_eff = L * (1 - under_scour);
+  const B_eff = B;
+
+  let kx = Gs * (2 + 2.5*Math.pow(d_eff/B_eff,0.8)) * Math.sqrt(B_eff*L_eff);
+  let kz = (Gs/(1-vs)) * (0.73 + 1.54*Math.pow(B_eff/L_eff,0.75)) * Math.sqrt(B_eff*L_eff) * (1 + 0.5*d_eff/B_eff);
+
+  if(upstream_scour>0 || downstream_scour>0){
+    const scour_reduction = 1 - 0.5*Math.max(upstream_scour, downstream_scour);
+    kx *= scour_reduction;
+    kz *= Math.pow(scour_reduction,1.5);
+  }
+  return {kx,kz};
+}
+
+function performIFA(b, sample, pat, vm, hf){
+  const {kx,kz} = computeSoilImpedances(sample.Gs, sample.vs, b.B, b.L, b.d, pat);
+
+  const global_scour_depth = b.d * Math.max(pat.upstream, pat.downstream)/100;
+  const heff = b.hp + b.d - global_scour_depth;
+
+  const Fd = 0.5 * b.k_shape * b.rho_water * vm*vm * hf;
+  const Ftot = Fd * b.Bp;
+
+  const hscour = pat.upstream/100 * b.d;
+  const z = heff/2 + hscour/3;
+
+  const M_applied = Ftot * z;
+  const N_total = b.NDL + sample.NLL;
+  const K_rot = kz * (b.L*b.L) / 12;
+
+  const theta = M_applied / (K_rot + N_total*b.L/2);
+  const tilting = Math.abs(theta) * 100;
+
+  const m_eff = (b.NDL + sample.NLL) / 9.81;
+  const K_eff = kx;
+  const freq = Math.sqrt(K_eff / (m_eff * heff*heff)) / (2*Math.PI);
+
+  return {tilting, freq};
+}
+
+/* ===================================================================
+   4. RNG / LHS / STATS HELPERS  (Sections 4 & 8)
+=================================================================== */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function lhsDesign(n, dims, rng){
+  const out = Array.from({length:n}, ()=>new Array(dims));
+  for(let d=0; d<dims; d++){
+    const perm = Array.from({length:n}, (_,i)=>i);
+    for(let i=n-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [perm[i],perm[j]]=[perm[j],perm[i]]; }
+    for(let i=0;i<n;i++) out[i][d] = (perm[i] + rng())/n;
+  }
+  return out;
+}
+// Acklam rational approximation for the standard normal inverse CDF
+function normInv(p){
+  if(p<=0) return -Infinity; if(p>=1) return Infinity;
+  const a=[-3.969683028665376e+01,2.209460984245205e+02,-2.759285104469687e+02,1.383577518672690e+02,-3.066479806614716e+01,2.506628277459239e+00];
+  const b=[-5.447609879822406e+01,1.615858368580409e+02,-1.556989798598866e+02,6.680131188771972e+01,-1.328068155288572e+01];
+  const c=[-7.784894002430293e-03,-3.223964580411365e-01,-2.400758277161838e+00,-2.549732539343734e+00,4.374664141464968e+00,2.938163982698783e+00];
+  const d=[7.784695709041462e-03,3.224671290700398e-01,2.445134137142996e+00,3.754408661907416e+00];
+  const plow=0.02425, phigh=1-plow;
+  let q,r;
+  if(p<plow){ q=Math.sqrt(-2*Math.log(p)); return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  if(p>phigh){ q=Math.sqrt(-2*Math.log(1-p)); return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1); }
+  q=p-0.5; r=q*q;
+  return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+function erf(x){
+  const sign = x<0?-1:1; x=Math.abs(x);
+  const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+  const t=1/(1+p*x);
+  const y=1-((((a5*t+a4)*t+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);
+  return sign*y;
+}
+function normCdf(x){ return 0.5*(1+erf(x/Math.SQRT2)); }
+function logncdf(x, mu, sigma){ if(x<=0) return 0; return normCdf((Math.log(x)-mu)/sigma); }
+
+function linfit(x,y){ // least squares y = a*x + b
+  const n=x.length; let sx=0,sy=0,sxx=0,sxy=0;
+  for(let i=0;i<n;i++){ sx+=x[i]; sy+=y[i]; sxx+=x[i]*x[i]; sxy+=x[i]*y[i]; }
+  const a=(n*sxy - sx*sy)/(n*sxx - sx*sx);
+  const b=(sy - a*sx)/n;
+  return {a,b};
+}
+
+/* ===================================================================
+   5. UI WIRING — Digital Twin tab
+=================================================================== */
+const scourSel = document.getElementById('scourSel');
+scourPatterns.forEach(p=>{
+  const opt=document.createElement('option');
+  opt.value=p.ID; opt.textContent=`[${p.ID}] ${p.name} (${p.severity}) — U${p.upstream}/D${p.downstream}/Under${p.underscour}`;
+  scourSel.appendChild(opt);
+});
+scourSel.value = 19; // a representative "Severe" case by default
+
+const $ = id=>document.getElementById(id);
+function syncLabel(rangeId,labelId,decimals=2){
+  $(rangeId).addEventListener('input', ()=>{ $(labelId).textContent = parseFloat($(rangeId).value).toFixed(decimals); });
+}
+syncLabel('vm','vmLbl',1); syncLabel('hfr','hfLbl',2); syncLabel('gs','gsLbl',1);
+syncLabel('vs','vsLbl',2); syncLabel('nll','nllLbl',0);
+
+let twinChart;
+function classifyDS(tilt){
+  if(tilt < bridge.DS1*100) return {ds:'DS0 – None', cls:'b-safe'};
+  if(tilt < bridge.DS2*100) return {ds:'DS1 – Minor', cls:'b-caution'};
+  if(tilt < bridge.DS3*100) return {ds:'DS2 – Moderate', cls:'b-warn'};
+  if(tilt < bridge.DS4*100) return {ds:'DS3 – Extensive', cls:'b-alert'};
+  return {ds:'DS4 – Severe', cls:'b-crit'};
+}
+// NOTE: tilt is already in % (perform_IFA returns abs(theta)*100). DS thresholds (bridge.DSx) are in
+// the same % units used in Section1 (e.g. DS1=0.1%). Compare directly.
+function classifyDSraw(tiltPercent){
+  if(tiltPercent < bridge.DS1) return {ds:'DS0 – None', cls:'b-safe', label:'Safe'};
+  if(tiltPercent < bridge.DS2) return {ds:'DS1 – Minor', cls:'b-caution', label:'Caution'};
+  if(tiltPercent < bridge.DS3) return {ds:'DS2 – Moderate', cls:'b-warn', label:'Warning'};
+  if(tiltPercent < bridge.DS4) return {ds:'DS3 – Extensive', cls:'b-alert', label:'Alert'};
+  return {ds:'DS4 – Severe', cls:'b-crit', label:'CRITICAL'};
+}
+
+function runTwin(){
+  const vm = parseFloat($('vm').value);
+  const hfr = parseFloat($('hfr').value);
+  const hf = hfr * bridge.hp;
+  const pat = scourPatterns[parseInt($('scourSel').value)];
+  const sample = { Gs: parseFloat($('gs').value)*1e6, vs: parseFloat($('vs').value), NLL: parseFloat($('nll').value)*1e3 };
+
+  const res = performIFA(bridge, sample, pat, vm, hf);
+  const ds = classifyDSraw(res.tilting);
+
+  $('outTilt').textContent = res.tilting.toFixed(4);
+  $('outFreq').textContent = res.freq.toFixed(3);
+  $('outDS').textContent = ds.ds;
+  $('outAlarm').innerHTML = `<span class="badge ${ds.cls}">${ds.label}</span>`;
+
+  // sweep velocity for chart, holding other inputs fixed
+  const vmRange = Array.from({length:30}, (_,i)=>1 + i*(15-1)/29);
+  const tilts = vmRange.map(v=>performIFA(bridge, sample, pat, v, hf).tilting);
+
+  if(twinChart) twinChart.destroy();
+  twinChart = new Chart($('twinChart'), {
+    type:'line',
+    data:{ labels:vmRange.map(v=>v.toFixed(1)),
+      datasets:[
+        {label:'Tilting [%]', data:tilts, borderColor:'#3da9fc', backgroundColor:'rgba(61,169,252,.15)', fill:true, tension:.3, pointRadius:0},
+      ]},
+    options:{
+      plugins:{legend:{labels:{color:'#dce6f5'}}},
+      scales:{
+        x:{title:{display:true,text:'Velocity v_m [m/s]',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}},
+        y:{title:{display:true,text:'Tilting [%]',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}}
+      },
+      plugins:{
+        annotation:{}
+      }
+    }
+  });
+}
+$('runTwin').addEventListener('click', runTwin);
+
+/* ===================================================================
+   6. FRAGILITY TAB — Sections 4–8 ported
+=================================================================== */
+const fragSeverity = $('fragSeverity');
+severityLevels.forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent=s; fragSeverity.appendChild(o); });
+fragSeverity.value='Severe';
+
+document.getElementById('nsamp').addEventListener('input', e=>$('nsampLbl').textContent=e.target.value);
+document.getElementById('dscov').addEventListener('input', e=>$('dscovLbl').textContent=parseFloat(e.target.value).toFixed(2));
+
+let fragChart;
+function runFragility(){
+  const severity = fragSeverity.value;
+  const nSamples = parseInt($('nsamp').value);
+  const DScov = parseFloat($('dscov').value);
+
+  const hfRatios=[0.50,0.75,1.00];
+  const vmRange = Array.from({length:30}, (_,i)=>1 + i*(15-1)/29);
+  const DSthresholds=[bridge.DS1,bridge.DS2,bridge.DS3,bridge.DS4];
+  const DSnames=['DS1 (Minor)','DS2 (Moderate)','DS3 (Extensive)','DS4 (Severe)'];
+
+  // LHS sample bridge uncertain params (seeded -> reproducible like rng(42))
+  const rng = mulberry32(42);
+  const lhs = lhsDesign(nSamples, 3, rng);
+  const samples = lhs.map(row=>{
+    let Gs = bridge.Gs_mean*(1+(row[0]-0.5)*2*bridge.Gs_cov);
+    let vs = bridge.vs_mean*(1+(row[1]-0.5)*2*bridge.vs_cov);
+    let NLL = bridge.NLL_mean*(1+(row[2]-0.5)*2*bridge.NLL_cov);
+    Gs = Math.max(Gs, bridge.Gs_mean*0.5);
+    vs = Math.min(Math.max(vs,0.2),0.45);
+    NLL = Math.max(NLL,0);
+    return {Gs,vs,NLL};
+  });
+
+  const patternsInGroup = scourPatterns.filter(p=>p.severity===severity);
+
+  // lognormal capacity params per DS (analytic, replaces nested MC loop)
+  const capParams = DSthresholds.map(thr=>{
+    const mu_ln = Math.log(thr/Math.sqrt(1+DScov*DScov));
+    const sigma_ln = Math.sqrt(Math.log(1+DScov*DScov));
+    return {mu_ln, sigma_ln};
+  });
+
+  const datasets=[];
+  const colorsDS=['#1fbf6b','#ff9f1c','#ff4d4d','#b366ff'];
+  const dashByHf={0.50:[6,3],0.75:[2,2],1.00:[]};
+  const tableRows=[];
+
+  hfRatios.forEach(hfr=>{
+    const hf = hfr*bridge.hp;
+    DSthresholds.forEach((thr, dsIdx)=>{
+      const Pexceed = vmRange.map(vm=>{
+        const tilts=[];
+        samples.forEach(s=> patternsInGroup.forEach(pat=>{
+          tilts.push(performIFA(bridge, s, pat, vm, hf).tilting);
+        }));
+        const {mu_ln,sigma_ln}=capParams[dsIdx];
+        const probs = tilts.map(t=>logncdf(t, mu_ln, sigma_ln));
+        return probs.reduce((a,b)=>a+b,0)/probs.length;
+      });
+
+      // probit fit on valid range
+      const validIdx=[]; Pexceed.forEach((p,i)=>{ if(p>0.01 && p<0.99) validIdx.push(i); });
+      let median=NaN, beta=NaN;
+      if(validIdx.length>=5){
+        const z = validIdx.map(i=>normInv(Pexceed[i]));
+        const lv = validIdx.map(i=>Math.log(vmRange[i]));
+        const fit = linfit(lv,z);
+        beta = 1/fit.a;
+        median = Math.exp(-fit.b/fit.a);
+      }
+      tableRows.push({hfr, dsIdx, median, beta});
+
+      const curve = isNaN(median) ? Pexceed : vmRange.map(v=>normCdf((Math.log(v)-Math.log(median))/beta));
+      datasets.push({
+        label:`${DSnames[dsIdx]} | h_f/h_p=${hfr}`,
+        data:curve, borderColor:colorsDS[dsIdx], borderDash:dashByHf[hfr],
+        borderWidth:2, pointRadius:0, fill:false, tension:.25
+      });
+    });
+  });
+
+  if(fragChart) fragChart.destroy();
+  fragChart = new Chart($('fragChart'), {
+    type:'line',
+    data:{labels:vmRange.map(v=>v.toFixed(1)), datasets},
+    options:{
+      plugins:{legend:{labels:{color:'#dce6f5', font:{size:9}}}},
+      scales:{
+        x:{title:{display:true,text:'Velocity v_m [m/s]',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}},
+        y:{min:0,max:1,title:{display:true,text:'P[DS ≥ ds | IM]',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}}
+      }
+    }
+  });
+
+  const tbody = document.querySelector('#fragTable tbody'); tbody.innerHTML='';
+  tableRows.forEach(r=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>${r.hfr.toFixed(2)}</td><td>DS${r.dsIdx+1}</td><td>${isNaN(r.median)?'—':r.median.toFixed(3)}</td><td>${isNaN(r.beta)?'—':r.beta.toFixed(3)}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+$('runFrag').addEventListener('click', runFragility);
+
+/* ===================================================================
+   7. ALARM MONITORING TAB — Section 12 ported (physics-based classifier)
+=================================================================== */
+document.getElementById('nmon').addEventListener('input', e=>$('nmonLbl').textContent=e.target.value);
+
+let alarmTimeChart, alarmDistChart;
+function runAlarm(){
+  const n = parseInt($('nmon').value);
+  const rng = mulberry32(456);
+  const scourOptions = scourPatterns.filter(p=>['Low','Moderate','Extensive','Severe'].includes(p.severity));
+
+  const time=[], tilt=[], colors=[], levels=[];
+  const alarmColors=['#1fbf6b','#f4c430','#ff9f1c','#ff4d4d','#b30059'];
+  const alarmLabels=['Safe','Caution','Warning','Alert','CRITICAL'];
+  const counts=[0,0,0,0,0];
+
+  for(let i=0;i<n;i++){
+    const V = 3 + 8*rng();
+    const hf = bridge.hp * (0.4 + 0.5*rng());
+    const pat = scourOptions[Math.floor(rng()*scourOptions.length)];
+    const sample = {Gs:bridge.Gs_mean, vs:bridge.vs_mean, NLL:bridge.NLL_mean};
+    const {tilting} = performIFA(bridge, sample, pat, V, hf);
+
+    let level;
+    if(tilting < bridge.DS1) level=0;
+    else if(tilting < bridge.DS2) level=1;
+    else if(tilting < bridge.DS3) level=2;
+    else if(tilting < bridge.DS4) level=3;
+    else level=4;
+
+    time.push(i+1); tilt.push(tilting); colors.push(alarmColors[level]); levels.push(level);
+    counts[level]++;
+  }
+
+  if(alarmTimeChart) alarmTimeChart.destroy();
+  alarmTimeChart = new Chart($('alarmTimeChart'), {
+    type:'scatter',
+    data:{datasets:[
+      {label:'Predicted tilting', data:time.map((t,i)=>({x:t,y:tilt[i]})), backgroundColor:colors, pointRadius:5},
+      {label:'DS1', data:time.map(t=>({x:t,y:bridge.DS1})), type:'line', borderColor:'#1fbf6b', borderDash:[4,4], pointRadius:0},
+      {label:'DS2', data:time.map(t=>({x:t,y:bridge.DS2})), type:'line', borderColor:'#f4c430', borderDash:[4,4], pointRadius:0},
+      {label:'DS3', data:time.map(t=>({x:t,y:bridge.DS3})), type:'line', borderColor:'#ff9f1c', borderDash:[4,4], pointRadius:0},
+      {label:'DS4', data:time.map(t=>({x:t,y:bridge.DS4})), type:'line', borderColor:'#ff4d4d', borderDash:[4,4], pointRadius:0},
+    ]},
+    options:{
+      plugins:{legend:{labels:{color:'#dce6f5',font:{size:9}}}},
+      scales:{
+        x:{title:{display:true,text:'Monitoring time step',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}},
+        y:{title:{display:true,text:'Predicted tilting [%]',color:'#8fa3c4'},ticks:{color:'#8fa3c4'},grid:{color:'#23314f'}}
+      }
+    }
+  });
+
+  if(alarmDistChart) alarmDistChart.destroy();
+  alarmDistChart = new Chart($('alarmDistChart'), {
+    type:'doughnut',
+    data:{labels:alarmLabels, datasets:[{data:counts, backgroundColor:alarmColors}]},
+    options:{plugins:{legend:{labels:{color:'#dce6f5'}}}}
+  });
+
+  const summary = document.getElementById('alarmSummary');
+  let html = alarmLabels.map((l,i)=>`<div style="color:${alarmColors[i]}">${l}: ${counts[i]} (${(counts[i]/n*100).toFixed(1)}%)</div>`).join('');
+  if(counts[4]>0) html += `<div style="margin-top:8px;color:#ff4d4d;font-weight:700;">⚠ IMMEDIATE ACTION REQUIRED</div>`;
+  else if(counts[3]>0) html += `<div style="margin-top:8px;color:#ff9f1c;">⚠ Monitor closely, prepare response</div>`;
+  else html += `<div style="margin-top:8px;color:#1fbf6b;">✓ Continue normal monitoring</div>`;
+  summary.innerHTML = html;
+}
+$('runAlarm').addEventListener('click', runAlarm);
+
+/* ===================================================================
+   8. DATA TAB
+=================================================================== */
+(function(){
+  const rows = [
+    ['Pier height h_p','12.0 m'],['Pier breadth B_p','1.2 m'],['Pier length L_p','5.0 m'],
+    ['Concrete strength f_c',"40 MPa"],['Elastic modulus E_c','33 GPa'],
+    ['Footing depth d','1.5 m'],['Footing breadth B','4.0 m'],['Footing length L','7.0 m'],['Foundation depth D','3.5 m'],
+    ['Soil shear modulus G_s (mean / CoV)','45 MPa / 0.30'],['Soil Poisson ratio ν_s (mean / CoV)','0.35 / 0.20'],['Soil density','1800 kg/m³'],
+    ['Dead load N_DL','8500 kN'],['Live load N_LL (mean / CoV)','850 kN / 0.30'],
+    ['Hydraulic shape factor k','1.44'],['Water density','1000 kg/m³'],
+    ['DS1 / DS2 / DS3 / DS4 thresholds (tilting %)','0.1 / 0.2 / 0.4 / 0.6'],['Capacity CoV (β_DS)','0.35']
+  ];
+  const t=document.getElementById('bridgeTable');
+  t.innerHTML='<tr><th>Parameter</th><th>Value</th></tr>' + rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+
+  const tb=document.querySelector('#scourTable tbody');
+  scourPatterns.forEach(p=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${p.ID}</td><td>${p.name}</td><td>${p.upstream}</td><td>${p.downstream}</td><td>${p.underscour}</td><td>${p.severity}</td>`;
+    tb.appendChild(tr);
+  });
+})();
+
+/* ===================================================================
+   9. TAB NAVIGATION + INITIAL RUN
+=================================================================== */
+document.querySelectorAll('.navbtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+runTwin();
+</script>
+</body>
+</html>
